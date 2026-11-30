@@ -1,0 +1,69 @@
+import json
+
+import joblib
+from sklearn.model_selection import train_test_split
+
+from heart_disease import config, train
+from heart_disease.data import features, load_clean, target
+
+# Held-out confusion matrix of the final notebook (LR, C=0.1, 61 test patients)
+NOTEBOOK_CONFUSION = {"TP": 23, "FN": 5, "FP": 6, "TN": 27}
+
+
+def split():
+    df = load_clean()
+    x, y = features(df), target(df)
+    return train_test_split(x, y, test_size=config.TEST_SIZE, stratify=y,
+                            random_state=config.RANDOM_STATE)
+
+
+def test_logreg_pipeline_structure():
+    model = train.make_logreg()
+    assert [name for name, _ in model.steps] == ["scaler", "lr"]
+    assert model.named_steps["lr"].C == config.LR_C
+
+
+def test_split_sizes():
+    x_train, x_test, y_train, y_test = split()
+    assert (len(x_train), len(x_test)) == (241, 61)
+    assert abs(y_train.mean() - y_test.mean()) < 0.03     # stratified: same disease rate
+
+
+def test_holdout_metrics_are_consistent():
+    x_train, x_test, y_train, y_test = split()
+    m = train.holdout_metrics(train.make_logreg().fit(x_train, y_train), x_test, y_test)
+    assert m["TP"] + m["FN"] == y_test.sum()               # disease is the positive class
+    assert m["FP"] + m["TN"] == len(y_test) - y_test.sum()
+    assert m["prob_max"] - m["prob_min"] > 0.5             # probabilities not squeezed (C too small)
+
+
+def test_holdout_matches_notebook():
+    x_train, x_test, y_train, y_test = split()
+    m = train.holdout_metrics(train.make_logreg().fit(x_train, y_train), x_test, y_test)
+    assert {k: m[k] for k in NOTEBOOK_CONFUSION} == NOTEBOOK_CONFUSION
+
+
+def test_compare_models_table():
+    df = load_clean()
+    table = train.compare_models(features(df), target(df), n_repeats=1)
+    assert {"KNN", "Logistic Regression", "Random Forest"} <= set(table["Model"])
+    for col in ["Accuracy", "Precision", "Recall", "Specificity", "F1"]:
+        assert table[col].between(0, 100).all()
+    assert table["ROC-AUC"].between(0.5, 1.0).all()
+
+
+def test_main_saves_model_and_reports(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "MODELS_DIR", tmp_path / "models")
+    monkeypatch.setattr(config, "MODEL_PATH", tmp_path / "models" / "model.pkl")
+    monkeypatch.setattr(config, "FEATURES_PATH", tmp_path / "models" / "features.pkl")
+    monkeypatch.setattr(config, "REPORTS_DIR", tmp_path / "reports")
+    monkeypatch.setattr(config, "CV_REPEATS", 1)
+    train.main()
+
+    model = joblib.load(config.MODEL_PATH)
+    assert joblib.load(config.FEATURES_PATH) == config.FEATURES
+    assert model.predict_proba(features(load_clean()).head(3)).shape == (3, 2)
+
+    metrics = json.loads((config.REPORTS_DIR / "metrics.json").read_text())
+    assert (metrics["n_patients"], metrics["n_train"], metrics["n_test"]) == (302, 241, 61)
+    assert (config.REPORTS_DIR / "model_comparison.csv").exists()
