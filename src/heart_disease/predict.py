@@ -8,7 +8,7 @@ import joblib
 import pandas as pd
 from . import config
 
-THERSHOLD = 0.5
+THERSHOLD = 0.35
 
 def load_model(path =config.MODEL_PATH):
   if not path.exists():
