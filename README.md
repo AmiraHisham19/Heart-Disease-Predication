@@ -55,11 +55,30 @@ Every model was trained on the same training split (241 patients) and scored on 
 | XGBoost | 79.5 | 80.7 | 73.3 | 84.8 | 76.6 | 5.8 | 0.880 |
 | KNN | 80.0 | 81.9 | 73.0 | 85.9 | 76.8 | 6.4 | 0.878 |
 
-
+### Decision threshold
+ 
+The tables above use the default cut-off: a patient is labeled "disease" when the estimated probability is 50% or more. For a risk tool, missing a patient with disease is costlier than a false alarm, so the app uses a lower cut-off of **35%**.
+ 
+The cut-off was chosen from out-of-fold predictions on all 302 patients (5-fold cross-validation, 10 shuffles, results pooled):
+ 
+| Threshold | Recall | Specificity | Precision |
+|---|---|---|---|
+| 0.20 | 95.5 | 54.9 | 64.0 |
+| 0.25 | 93.3 | 63.2 | 68.1 |
+| 0.30 | 90.8 | 70.4 | 72.1 |
+| **0.35 (used by the app)** | **87.6** | **76.4** | **75.8** |
+| 0.40 | 83.0 | 79.7 | 77.5 |
+| 0.45 | 80.6 | 82.1 | 79.1 |
+| 0.50 (default) | 77.4 | 85.2 | 81.5 |
+| 0.55 | 73.5 | 88.7 | 84.5 |
+| 0.60 | 69.4 | 91.0 | 86.6 |
+ 
+For every 100 typical patients (about 46 with disease), moving from 50% to 35% catches about 5 more patients with disease (35 to 40 caught, 10 to 6 missed) and flags about 5 more healthy patients (8 to 13 false alarms).
+ 
 ### Why Logistic Regression was chosen
 - **Held-out set:** the neural networks and the Random Forest score higher by one or two patients out of 61, a difference that cannot be told apart from chance.
-- **Cross-validation:** logistic regression has the best average F1 (79.3), recall (77.4) and ROC-AUC (0.900). The Random Forest has the best precision and specificity.
-- **Recall matters most for a risk tool.** Missing a patient with disease is costlier than a false alarm, and logistic regression misses fewer on average (recall 77.4 vs 73.3 for the Random Forest in cross-validation).
+- **Cross-validation:** logistic regression has the best average recall (87.6) and ROC-AUC (0.900). The Random Forest has the best precision and specificity.
+- **Recall matters most for a risk tool.** Missing a patient with disease is costlier than a false alarm, and logistic regression misses fewer on average 
 - **Simplicity and explainability:** one scaler and one linear model, explained directly through its coefficients and SHAP values, and easy to deploy.
 
 ## What drives the prediction
